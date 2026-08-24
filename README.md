@@ -20,7 +20,7 @@ mensajes para que te levantes y luches por tus objetivos. 💪
   salir hay que **escribir una frase exacta**.
 - 💬 **Mensajes motivacionales** aleatorios cada vez que intentas rendirte.
 - 🚀 **Inicio automático** al encender el Mac (opcional) para que nunca falle.
-- 🗂️ **Bandeja del sistema**: abrir configuración, activar/desactivar, probar o salir.
+- 🗂️ **Solo en la bandeja del sistema**: no ocupa sitio en el Dock ni sale en `Cmd+Tab`.
 - ⬆️ **Se actualiza sola** desde las releases de este repositorio, sin App Store.
 
 ## Instalar
@@ -167,6 +167,11 @@ dist/release/            Entregables: .dmg + .zip (generado)
   borras de `videos/`, la app usa el primero que encuentre.
 - Puedes cambiar la carpeta con la variable de entorno `ALARMA_CONFIG_DIR` (útil para
   pruebas).
+- La app va como *accessory* (`LSUIElement`): sin icono en el Dock, sin `Cmd+Tab` y sin
+  barra de menús propia. Todo pasa por el icono de la bandeja. Como efecto secundario,
+  los atajos de edición del sistema (`Cmd+V` y compañía) no llegan a los campos de
+  texto: en la ventana de la alarma eso viene bien, porque la frase de salida hay que
+  escribirla entera.
 - Para que la alarma suene, la app debe estar en ejecución. Si quieres que nunca
   falle, marca **«Iniciar al encender el Mac»** en Opciones (desactivado por
   defecto para no tocar la configuración del sistema sin tu permiso).

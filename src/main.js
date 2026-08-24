@@ -130,6 +130,10 @@ function createSettingsWindow() {
 }
 
 function showSettings() {
+  // Sin icono en el Dock la app nunca está «al frente», así que `win.focus()` por su
+  // cuenta enseña la ventana pero deja el teclado en la app anterior. Hay que activar
+  // la app entera o no se puede escribir en los campos.
+  app.focus({ steal: true });
   if (!settingsWin) {
     createSettingsWindow();
     settingsWin.once('ready-to-show', () => settingsWin.show());
@@ -526,6 +530,11 @@ app.on('before-quit', (e) => {
 app.on('activate', () => showSettings());
 
 app.whenReady().then(() => {
+  // Fuera del Dock: esto es una app de bandeja. En la build empaquetada lo hace
+  // LSUIElement desde el Info.plist (sin parpadeo al arrancar); esta llamada es para
+  // que `npm start` se comporte igual en desarrollo.
+  if (app.dock) app.dock.hide();
+
   // Servir vídeos locales de forma segura.
   protocol.handle('media', async (request) => {
     try {

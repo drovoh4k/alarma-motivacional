@@ -32,7 +32,10 @@
       "target": [
         "dir"
       ],
-      "identity": null
+      "identity": null,
+      "extendInfo": {
+        "LSUIElement": true
+      }
     }
   },
   "devDependencies": {
