@@ -17,7 +17,7 @@ Module._load = function (request, ...rest) {
   return load.call(this, request, ...rest);
 };
 
-const { versionFromTag, isNewer, swapBundle } = require('../src/updater');
+const { versionFromTag, isNewer, swapBundle, isUsableBundle } = require('../src/updater');
 
 // Las etiquetas van como `drovo-1.0.42`; el prefijo no debe colarse en el número.
 assert.strictEqual(versionFromTag('drovo-1.0.42'), '1.0.42');
@@ -32,6 +32,37 @@ assert.ok(!isNewer('1.0.41', '1.0.42'));
 assert.ok(!isNewer('1.0.42', '1.0.42'), 'la misma versión no es más nueva');
 assert.ok(isNewer('1.0.1', '1.0'), 'lo que falta cuenta como cero');
 assert.ok(!isNewer('1.0', '1.0.0'));
+
+// --- bundle usable ---
+// ditto puede quedarse a medias (App Management corta la escritura de ejecutables
+// dentro de /Applications): un directorio a medio extraer parece una app y no arranca.
+{
+  const fsx = require('fs');
+  const osx = require('os');
+  const px = require('path');
+  const box = fsx.mkdtempSync(px.join(osx.tmpdir(), 'alarma-bundle-'));
+  const plist = (exe) =>
+    `<plist version="1.0"><dict><key>CFBundleExecutable</key><string>${exe}</string></dict></plist>`;
+
+  const good = px.join(box, 'Buena.app');
+  fsx.mkdirSync(px.join(good, 'Contents', 'MacOS'), { recursive: true });
+  fsx.writeFileSync(px.join(good, 'Contents', 'Info.plist'), plist('Buena'));
+  fsx.writeFileSync(px.join(good, 'Contents', 'MacOS', 'Buena'), '');
+  assert.ok(isUsableBundle(good), 'con Info.plist y ejecutable, vale');
+
+  // Lo que dejó ditto de verdad: Resources sí, Contents/MacOS no.
+  const half = px.join(box, 'Media.app');
+  fsx.mkdirSync(px.join(half, 'Contents', 'Resources'), { recursive: true });
+  fsx.writeFileSync(px.join(half, 'Contents', 'Info.plist'), plist('Media'));
+  assert.ok(!isUsableBundle(half), 'sin el ejecutable, no vale');
+
+  const noPlist = px.join(box, 'SinPlist.app');
+  fsx.mkdirSync(px.join(noPlist, 'Contents', 'MacOS'), { recursive: true });
+  assert.ok(!isUsableBundle(noPlist), 'sin Info.plist, no vale');
+  assert.ok(!isUsableBundle(px.join(box, 'NoExiste.app')), 'lo que no existe, no vale');
+
+  fsx.rmSync(box, { recursive: true, force: true });
+}
 
 // --- intercambio del bundle -------------------------------------------------
 // Es la parte que puede dejar al usuario sin app, así que probamos las dos salidas.
@@ -64,4 +95,4 @@ assert.ok(!fs.existsSync(`${installed}.old`), 'el respaldo vuelve a su sitio, no
 
 fs.rmSync(work, { recursive: true, force: true });
 
-console.log('OK: el updater compara versiones e intercambia el bundle sin perderlo.');
+console.log('OK: el updater compara versiones, valida el bundle y lo intercambia sin perderlo.');

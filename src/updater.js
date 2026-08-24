@@ -7,12 +7,18 @@
  * electron-updater— rechazaría el paquete: valida que la firma del binario nuevo
  * cumpla el requisito designado del que ya está corriendo, y una firma ad-hoc va
  * atada al cdhash, que cambia en cada build. De ahí que el reemplazo se haga a mano:
- * se descarga el .zip de la release, se descomprime al lado de la .app y se cambia
- * el bundle de sitio con dos `rename` en el mismo volumen.
+ * se descarga el .zip de la release, se descomprime en el temporal y se cambia el
+ * bundle de sitio con dos `rename` en el mismo volumen.
+ *
+ * El descomprimido NO puede ir dentro de /Applications: App Management corta la
+ * escritura de contenido ejecutable ahí dentro, y `ditto` se queda a medias justo antes
+ * de `Contents/MacOS`. Descomprimir fuera y mover el bundle ya terminado de una pieza
+ * evita esa escritura; si el `rename` tampoco pasa, se cae a abrir el .dmg.
  */
 
 const { app, dialog, net, shell } = require('electron');
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const { execFile } = require('child_process');
 const { spawn } = require('child_process');
@@ -72,6 +78,63 @@ function bundleIsWritable() {
   }
 }
 
+/**
+ * Dónde descomprimir. El temporal del usuario, si cae en el mismo volumen que la app:
+ * `rename` solo intercambia dentro de un volumen, y es lo que hace que el cambio sea
+ * instantáneo en vez de una copia. Si por lo que sea no coinciden, al lado de la app,
+ * asumiendo que ahí la escritura puede chocar con App Management.
+ */
+function makeStagingDir(bundle) {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'alarma-update-'));
+  try {
+    if (fs.statSync(tmp).dev === fs.statSync(path.dirname(bundle)).dev) return tmp;
+  } catch (err) {
+    /* nos quedamos con el plan B */
+  }
+  fs.rmSync(tmp, { recursive: true, force: true });
+  const beside = path.join(path.dirname(bundle), `.alarma-update-${process.pid}`);
+  fs.rmSync(beside, { recursive: true, force: true });
+  fs.mkdirSync(beside, { recursive: true });
+  return beside;
+}
+
+/**
+ * ¿Nos deja macOS mover la app instalada? Es lo único que predice si el reemplazo va a
+ * funcionar: los permisos POSIX dicen que sí aunque App Management diga que no. Lo
+ * comprobamos moviéndola y devolviéndola en el acto, antes de tragarnos 170 MB para nada.
+ */
+function canReplaceBundle(bundle) {
+  const probe = `${bundle}.probe`;
+  try {
+    fs.rmSync(probe, { recursive: true, force: true });
+    fs.renameSync(bundle, probe);
+  } catch (err) {
+    return false;
+  }
+  fs.renameSync(probe, bundle); // si esto falla la app se queda sin nombre: que se vea
+  return true;
+}
+
+/** Restos de un intento anterior que se fue al garete. Se ignoran los que no se dejen. */
+function sweepLeftovers(bundle) {
+  const dir = path.dirname(bundle);
+  const targets = [`${bundle}.old`, `${bundle}.probe`];
+  try {
+    for (const name of fs.readdirSync(dir)) {
+      if (name.startsWith('.alarma-update-')) targets.push(path.join(dir, name));
+    }
+  } catch (err) {
+    /* da igual */
+  }
+  for (const t of targets) {
+    try {
+      fs.rmSync(t, { recursive: true, force: true });
+    } catch (err) {
+      /* si no se deja, tampoco pasa nada */
+    }
+  }
+}
+
 function assetUrl(assets, ext) {
   const hit = (assets || []).find((a) => (a.name || '').toLowerCase().endsWith(ext));
   return hit ? hit.browser_download_url : null;
@@ -110,6 +173,9 @@ async function checkForUpdates({ silent = false, onProgress = () => {} } = {}) {
 
   busy = true;
   try {
+    const bundle = bundlePath();
+    sweepLeftovers(bundle); // restos de un intento anterior, antes de empezar otro
+
     const release = await fetchLatest();
     const latest = versionFromTag(release.tag_name);
     const current = app.getVersion();
@@ -128,18 +194,23 @@ async function checkForUpdates({ silent = false, onProgress = () => {} } = {}) {
     const zip = assetUrl(release.assets, '.zip');
     const dmg = assetUrl(release.assets, '.dmg');
     const page = release.html_url;
-    const canInstall = Boolean(zip) && bundleIsWritable();
+    // Antes de ofrecer nada: ¿nos deja macOS mover la app? Si no, no tiene sentido
+    // descargarse 170 MB para acabar mandando al usuario al instalador igualmente.
+    const canInstall = Boolean(zip) && bundleIsWritable() && canReplaceBundle(bundle);
 
     const { response } = await dialog.showMessageBox({
       type: 'info',
       title: 'Hay una versión nueva',
       message: `Alarma Motivacional ${latest} está disponible.`,
       detail: `Tienes la ${current}.${
-        canInstall ? '' : '\n\nNo puedo reemplazar la app desde aquí; descárgala a mano.'
+        canInstall
+          ? ''
+          : '\n\nmacOS no deja que la app se reemplace a sí misma donde está instalada, ' +
+            'así que hay que descargar el instalador y arrastrarla a Aplicaciones.'
       }`,
       buttons: canInstall
         ? ['Instalar y reiniciar', 'Ver la release', 'Ahora no']
-        : ['Descargar', 'Ver la release', 'Ahora no'],
+        : ['Descargar el instalador', 'Ver la release', 'Ahora no'],
       defaultId: 0,
       cancelId: 2
     });
@@ -190,12 +261,28 @@ async function download(url, dest, onProgress) {
   await pipeline(body, fs.createWriteStream(dest));
 }
 
-/** La primera .app que aparezca en el árbol (algunos zips la envuelven en una carpeta). */
+/**
+ * Un .app solo cuenta si trae Info.plist y su ejecutable. Un descomprimido a medias deja
+ * un directorio que parece una app y no lo es; instalarlo encima de la buena dejaría al
+ * usuario con algo que no arranca.
+ */
+function isUsableBundle(dir) {
+  try {
+    const plist = fs.readFileSync(path.join(dir, 'Contents', 'Info.plist'), 'utf8');
+    const m = /<key>CFBundleExecutable<\/key>\s*<string>([^<]+)<\/string>/.exec(plist);
+    if (!m) return false;
+    return fs.statSync(path.join(dir, 'Contents', 'MacOS', m[1])).isFile();
+  } catch (err) {
+    return false;
+  }
+}
+
+/** La primera .app usable del árbol (algunos zips la envuelven en una carpeta). */
 function findApp(dir) {
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
     if (!entry.isDirectory() || entry.name.startsWith('.')) continue;
     const full = path.join(dir, entry.name);
-    if (entry.name.endsWith('.app')) return full;
+    if (entry.name.endsWith('.app') && isUsableBundle(full)) return full;
     const nested = findApp(full);
     if (nested) return nested;
   }
@@ -222,13 +309,8 @@ function swapBundle(fresh, bundle) {
 
 async function install(zipUrl, version, onProgress) {
   const bundle = bundlePath();
-  // Todo en el mismo volumen que la app: `rename` solo intercambia dentro de un
-  // volumen, y es lo que hace que el cambio sea instantáneo en vez de una copia.
-  const staging = path.join(path.dirname(bundle), `.alarma-update-${process.pid}`);
+  const staging = makeStagingDir(bundle);
   const archive = path.join(staging, 'update.zip');
-
-  fs.rmSync(staging, { recursive: true, force: true });
-  fs.mkdirSync(staging, { recursive: true });
 
   try {
     onProgress(0);
@@ -237,7 +319,9 @@ async function install(zipUrl, version, onProgress) {
 
     await exec('/usr/bin/ditto', ['-x', '-k', archive, staging]);
     const fresh = findApp(staging);
-    if (!fresh) throw new Error('El archivo descargado no contiene ninguna .app.');
+    if (!fresh) {
+      throw new Error('El archivo descargado no trae una copia completa de la app.');
+    }
 
     // El zip viene de la propia app, así que no lleva cuarentena; la quitamos por si
     // acaso para que macOS no bloquee el primer arranque tras actualizar.
@@ -246,18 +330,37 @@ async function install(zipUrl, version, onProgress) {
     swapBundle(fresh, bundle);
     relaunch(bundle);
   } catch (err) {
-    dialog.showMessageBox({
-      type: 'warning',
-      title: 'No se pudo instalar la actualización',
-      message: err.message,
-      detail:
-        `Si macOS ha bloqueado el cambio, autoriza la app en Ajustes del Sistema → ` +
-        `Privacidad y seguridad → Gestión de apps. También puedes instalar la versión ` +
-        `${version} a mano desde https://github.com/${REPO}/releases`
-    });
+    showInstallFailed(err, version);
   } finally {
-    fs.rmSync(staging, { recursive: true, force: true });
+    try {
+      fs.rmSync(staging, { recursive: true, force: true });
+    } catch (rmErr) {
+      // Que no se pueda limpiar no debe tapar el error de verdad.
+      console.error('No se pudo borrar el temporal de la actualización:', rmErr.message);
+    }
   }
+}
+
+/**
+ * Ofrecer siempre el .dmg: el reemplazo automático puede chocar con protecciones del
+ * sistema, pero arrastrar la app a Aplicaciones funciona siempre.
+ */
+async function showInstallFailed(err, version) {
+  const blocked = ['EPERM', 'EACCES', 'EROFS'].includes(err.code) || /EPERM|EACCES/.test(err.message);
+  const { response } = await dialog.showMessageBox({
+    type: 'warning',
+    title: 'No se pudo instalar la actualización',
+    message: err.message,
+    detail: blocked
+      ? 'macOS no deja que la app se reemplace a sí misma donde está instalada. Descarga ' +
+        `la ${version} y arrástrala a Aplicaciones; también puedes autorizar la app en ` +
+        'Ajustes del Sistema → Privacidad y seguridad → Gestión de apps.'
+      : `Descarga la ${version} y arrástrala a Aplicaciones.`,
+    buttons: ['Descargar el instalador', 'Ahora no'],
+    defaultId: 0,
+    cancelId: 1
+  });
+  if (response === 0) shell.openExternal(`https://github.com/${REPO}/releases/latest`);
 }
 
 /**
@@ -277,4 +380,4 @@ function relaunch(bundle) {
   app.quit();
 }
 
-module.exports = { checkForUpdates, versionFromTag, isNewer, swapBundle };
+module.exports = { checkForUpdates, versionFromTag, isNewer, swapBundle, isUsableBundle };

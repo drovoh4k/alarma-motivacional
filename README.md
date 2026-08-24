@@ -117,13 +117,18 @@ Apple sí se podría cambiar; sin él, el reemplazo va a mano:
 
 1. Consulta `releases/latest` de la GitHub API y compara la versión con `app.getVersion()`.
 2. Descarga el `.zip` (el progreso sale al lado del icono de la bandeja).
-3. Lo descomprime con `ditto` **al lado** de la `.app` —mismo volumen— y cambia el bundle
-   de sitio con dos `rename`, dejando un `.old` de respaldo por si el segundo falla.
+3. Lo descomprime con `ditto` **en el temporal del usuario**, no dentro de `/Applications`:
+   App Management corta la escritura de contenido ejecutable ahí dentro y `ditto` se queda
+   a medias justo antes de `Contents/MacOS`. El temporal cae en el mismo volumen APFS, así
+   que el bundle ya terminado entra de una pieza con dos `rename`, dejando un `.old` de
+   respaldo por si el segundo falla.
 4. Relanza la app cuando el proceso viejo ya no existe, para que la instancia nueva no
    pelee con la vieja por el mismo bundle id.
 
-Solo se ofrece si el bundle es escribible: una app abierta desde el `.dmg` o sin permisos
-en `/Applications` cae al botón de descargar a mano.
+Antes de descargar nada comprueba si macOS deja mover la app instalada, moviéndola y
+devolviéndola en el acto: los permisos POSIX dicen que sí aunque App Management diga que
+no, así que es la única señal fiable. Si no deja, ofrece el instalador en vez de tragarse
+170 MB para acabar en el mismo sitio. Lo mismo si la app se abrió desde el `.dmg`.
 
 ## Cómo salir cuando suena (modo difícil)
 
