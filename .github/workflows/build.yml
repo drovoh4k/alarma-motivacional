@@ -1,0 +1,114 @@
+name: Build & Release
+
+# Cada push a main construye la app y publica una release con:
+#   - el .dmg, para instalarla a mano
+#   - el .zip, que es lo que descarga la propia app cuando se actualiza sola
+# Las etiquetas van como `drovo-<versión>`; src/updater.js saca el número de ahí.
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - '**/*.md'
+      - '.gitignore'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: macos-15
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          # La versión lleva el número de commits, así que hace falta el historial entero.
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - name: Comprobaciones
+        run: npm test
+
+      - name: Calcular versión
+        id: version
+        run: |
+          # major.minor sale de package.json; el patch es el número de commits, que solo
+          # sube. Así las versiones publicadas nunca van hacia atrás aunque se reconstruya.
+          BASE="$(node -p "require('./package.json').version.split('.').slice(0,2).join('.')")"
+          BUILD="$(git rev-list --count HEAD)"
+          VERSION="${BASE}.${BUILD}"
+          {
+            echo "version=$VERSION"
+            echo "tag=drovo-$VERSION"
+          } >> "$GITHUB_OUTPUT"
+          echo "Alarma Motivacional $VERSION ($(git rev-parse --short HEAD))"
+
+      - name: Construir universal (.dmg + .zip)
+        run: |
+          npm version --no-git-tag-version --allow-same-version "${{ steps.version.outputs.version }}"
+          bash scripts/build-mac.sh universal
+
+      - name: Verificar el .zip que instalará el updater
+        run: |
+          VERSION="${{ steps.version.outputs.version }}"
+          ditto -x -k "dist/release/AlarmaMotivacional-$VERSION-universal.zip" /tmp/verify
+          # Lo que importa es que la firma sobreviva al zip: es el paquete que la app
+          # descomprime encima de sí misma al actualizarse.
+          codesign --verify --deep --strict --verbose=2 "/tmp/verify/Alarma Motivacional.app"
+
+      - name: Publicar la release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VERSION="${{ steps.version.outputs.version }}"
+          TAG="${{ steps.version.outputs.tag }}"
+          DMG="dist/release/AlarmaMotivacional-$VERSION-universal.dmg"
+          ZIP="dist/release/AlarmaMotivacional-$VERSION-universal.zip"
+          test -f "$DMG" && test -f "$ZIP"
+
+          {
+            echo "Build automática a partir de \`${GITHUB_SHA:0:7}\`."
+            echo
+            echo "- \`$(basename "$DMG")\` — instalador: ábrelo y arrastra la app a Aplicaciones."
+            echo "- \`$(basename "$ZIP")\` — es lo que descarga la propia app al actualizarse."
+            echo
+            echo "Universal (Intel + Apple Silicon), firma ad-hoc y sin notarizar. La primera vez"
+            echo "que la abras descargada del navegador: clic derecho → Abrir, o"
+            echo "\`xattr -dr com.apple.quarantine \"/Applications/Alarma Motivacional.app\"\`."
+            echo "Las actualizaciones hechas desde la propia app no pasan por Gatekeeper."
+          } > dist/release/notes.md
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            # Re-ejecución de una build cuya release ya existe: la refrescamos en vez de fallar.
+            gh release upload "$TAG" "$DMG" "$ZIP" --clobber
+            gh release edit "$TAG" --title "Alarma Motivacional $VERSION" \
+              --notes-file dist/release/notes.md --latest
+          else
+            gh release create "$TAG" "$DMG" "$ZIP" \
+              --title "Alarma Motivacional $VERSION" \
+              --notes-file dist/release/notes.md \
+              --target "$(git rev-parse HEAD)" \
+              --latest
+          fi
+
+      - name: Guardar los logs si falla
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-logs
+          path: |
+            dist/builder-*.yml
+            ~/Library/Logs/electron-builder/**
+          if-no-files-found: ignore

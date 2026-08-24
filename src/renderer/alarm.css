@@ -1,0 +1,188 @@
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  height: 100%;
+  width: 100%;
+  overflow: hidden;
+  background: #000;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  cursor: default;
+  user-select: none;
+}
+
+#video {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  background: #000;
+}
+
+.overlay {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 5vh 6vw;
+  background: linear-gradient(
+    to bottom,
+    rgba(0, 0, 0, 0.55) 0%,
+    rgba(0, 0, 0, 0) 30%,
+    rgba(0, 0, 0, 0) 55%,
+    rgba(0, 0, 0, 0.75) 100%
+  );
+  text-align: center;
+  color: #fff;
+}
+
+.top {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2.5vh;
+}
+
+.clock {
+  font-size: 12vw;
+  font-weight: 800;
+  color: #ffd84d;
+  line-height: 1;
+  letter-spacing: 2px;
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 4px 40px rgba(0, 0, 0, 0.8);
+}
+
+.message {
+  font-size: 3.4vw;
+  font-weight: 700;
+  color: #ffd84d;
+  max-width: 80vw;
+  text-shadow: 0 3px 24px rgba(0, 0, 0, 0.9);
+  animation: pop 0.4s ease;
+}
+
+@keyframes pop {
+  from {
+    transform: scale(0.96);
+    opacity: 0;
+  }
+  to {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+.bottom {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2vh;
+}
+
+.exit-btn {
+  background: rgba(255, 255, 255, 0.12);
+  color: #fff;
+  border: 1.5px solid rgba(255, 255, 255, 0.35);
+  border-radius: 999px;
+  padding: 14px 28px;
+  font-size: 18px;
+  font-weight: 600;
+  cursor: pointer;
+  backdrop-filter: blur(6px);
+  transition: opacity 0.3s ease, background 0.15s ease;
+}
+
+.exit-btn:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.22);
+}
+
+.exit-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.challenge {
+  background: rgba(10, 12, 18, 0.82);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 20px;
+  padding: 26px 30px;
+  width: min(680px, 86vw);
+  backdrop-filter: blur(14px);
+  box-shadow: 0 20px 80px rgba(0, 0, 0, 0.6);
+}
+
+.challenge-title {
+  margin: 0 0 12px;
+  font-size: 16px;
+  color: #c7cede;
+}
+
+.phrase {
+  margin: 0 0 16px;
+  font-size: 26px;
+  font-weight: 800;
+  color: #ffb03d;
+  line-height: 1.25;
+}
+
+.phrase-input {
+  width: 100%;
+  font-size: 20px;
+  padding: 14px 16px;
+  border-radius: 12px;
+  border: 1.5px solid rgba(255, 255, 255, 0.2);
+  background: rgba(255, 255, 255, 0.06);
+  color: #fff;
+  outline: none;
+}
+
+.phrase-input:focus {
+  border-color: #ff7a3d;
+}
+
+.challenge-actions {
+  display: flex;
+  gap: 12px;
+  margin-top: 16px;
+  justify-content: center;
+}
+
+.btn-cancel,
+.btn-confirm {
+  border-radius: 12px;
+  padding: 12px 22px;
+  font-size: 15px;
+  font-weight: 700;
+  cursor: pointer;
+  border: 1px solid transparent;
+}
+
+.btn-cancel {
+  background: transparent;
+  color: #c7cede;
+  border-color: rgba(255, 255, 255, 0.2);
+}
+
+.btn-confirm {
+  background: linear-gradient(145deg, #ff7a3d, #ffb03d);
+  color: #1a1206;
+}
+
+.error {
+  margin: 14px 0 0;
+  color: #ff8a97;
+  font-weight: 700;
+  font-size: 15px;
+  animation: pop 0.3s ease;
+}
+
+.hidden {
+  display: none;
+}

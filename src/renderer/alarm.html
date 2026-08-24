@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; media-src media: 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self';"
+    />
+    <title>¡Arriba!</title>
+    <link rel="stylesheet" href="alarm.css" />
+  </head>
+  <body>
+    <video id="video" crossorigin="anonymous" loop playsinline></video>
+
+    <div class="overlay">
+      <div class="top">
+        <div class="clock" id="clock">00:00</div>
+        <div class="message" id="message">¡Arriba! Hoy luchas por tus objetivos.</div>
+      </div>
+
+      <div class="bottom">
+        <button class="exit-btn" id="exitBtn">Quiero salir</button>
+
+        <div class="challenge hidden" id="challenge">
+          <p class="challenge-title">Para salir, escribe exactamente esta frase:</p>
+          <p class="phrase" id="phrase"></p>
+          <input
+            type="text"
+            id="phraseInput"
+            class="phrase-input"
+            placeholder="Escríbela aquí…"
+            autocomplete="off"
+            autocorrect="off"
+            autocapitalize="off"
+            spellcheck="false"
+          />
+          <div class="challenge-actions">
+            <button class="btn-cancel" id="cancelBtn">Seguir motivándome</button>
+            <button class="btn-confirm" id="confirmBtn">Desbloquear</button>
+          </div>
+          <p class="error hidden" id="error"></p>
+        </div>
+      </div>
+    </div>
+
+    <script src="alarm.js"></script>
+  </body>
+</html>

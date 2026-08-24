@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self';"
+    />
+    <title>Alarma Motivacional</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <div class="app">
+      <header class="header">
+        <div class="logo">⏰</div>
+        <div>
+          <h1>Alarma Motivacional</h1>
+          <p class="subtitle" id="nextAlarm">Configura tu despertar imparable.</p>
+        </div>
+      </header>
+
+      <section class="card">
+        <div class="row between">
+          <div>
+            <h2>Hora de la alarma</h2>
+            <p class="hint">A esta hora sonará el vídeo a pantalla completa.</p>
+          </div>
+          <input type="time" id="time" class="time-input" />
+        </div>
+
+        <div class="days" id="days"></div>
+
+        <label class="switch-row">
+          <span>
+            <strong>Alarma activada</strong>
+            <span class="hint">Si la desactivas, no sonará.</span>
+          </span>
+          <input type="checkbox" id="enabled" class="switch" />
+        </label>
+      </section>
+
+      <section class="card">
+        <div class="row between">
+          <div>
+            <h2>Biblioteca de vídeos</h2>
+            <p class="hint">
+              Copia tus vídeos en <code>~/.config/alarma_motivacional/videos/</code> y elige cuál
+              suena. La carpeta se lee al abrir la app; no se guarda ningún índice.
+            </p>
+          </div>
+          <button class="btn" id="openFolder">📂 Abrir carpeta</button>
+        </div>
+        <ul class="video-list" id="videoList"></ul>
+        <p class="empty" id="videoEmpty">
+          Todavía no hay vídeos. Abre la carpeta y copia ahí un archivo (.mp4, .m4v, .webm, .ogv, .mov).
+        </p>
+      </section>
+
+      <section class="card">
+        <h2>Opciones</h2>
+
+        <label class="field">
+          <span>Volumen del sistema al sonar</span>
+          <div class="slider-wrap">
+            <input type="range" id="volume" min="0" max="100" step="1" />
+            <span id="volumeVal" class="badge">100%</span>
+          </div>
+        </label>
+
+        <label class="field">
+          <span>Dispositivo de salida de audio</span>
+          <select id="audioOutput" class="select-input"></select>
+          <span class="hint">Elige los altavoces para evitar que suene por auriculares.</span>
+        </label>
+
+        <label class="field">
+          <span>Segundos antes de poder intentar salir</span>
+          <div class="slider-wrap">
+            <input type="number" id="minWatch" min="0" max="600" step="5" class="num" />
+            <span class="hint">Modo kiosco: luego habrá que escribir una frase.</span>
+          </div>
+        </label>
+
+        <label class="switch-row">
+          <span>
+            <strong>Iniciar al encender el Mac</strong>
+            <span class="hint">Recomendado para que la alarma nunca falle.</span>
+          </span>
+          <input type="checkbox" id="launchAtLogin" class="switch" />
+        </label>
+      </section>
+
+      <footer class="footer">
+        <button class="btn ghost" id="minimize">Minimizar a la bandeja</button>
+        <div class="grow"></div>
+        <button class="btn secondary" id="test">Probar alarma</button>
+        <button class="btn primary" id="save">Guardar</button>
+      </footer>
+
+      <div class="toast" id="toast"></div>
+    </div>
+
+    <script src="settings.js"></script>
+  </body>
+</html>

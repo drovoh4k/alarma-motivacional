@@ -1,0 +1,11 @@
+node_modules/
+dist/
+.run/
+graphify-out/
+.DS_Store
+
+# Iconos generados por scripts/generate-icons.js
+build/
+assets/icon.png
+assets/trayTemplate.png
+assets/trayTemplate@2x.png

@@ -1,0 +1,46 @@
+{
+  "name": "alarma-motivacional",
+  "version": "1.0.0",
+  "description": "Alarma que te despierta reproduciendo un vídeo motivacional a pantalla completa y volumen máximo, con modo kiosco anti-pereza.",
+  "main": "src/main.js",
+  "author": "",
+  "license": "MIT",
+  "scripts": {
+    "icons": "node scripts/generate-icons.js",
+    "start": "npm run icons && electron .",
+    "dev": "electron .",
+    "dmg": "bash scripts/build-mac.sh",
+    "app:start": "bash scripts/start.sh",
+    "app:stop": "bash scripts/stop.sh",
+    "check": "node scripts/check-syntax.js",
+    "test": "node scripts/check-syntax.js && node tests/test-config-folder.js && node tests/test-updater.js"
+  },
+  "build": {
+    "appId": "com.zulo.alarmamotivacional",
+    "productName": "Alarma Motivacional",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "src/**/*",
+      "assets/**/*",
+      "!assets/sample-motivacional.mp4"
+    ],
+    "mac": {
+      "category": "public.app-category.productivity",
+      "target": [
+        "dir"
+      ],
+      "identity": null
+    }
+  },
+  "devDependencies": {
+    "electron": "^33.2.0",
+    "electron-builder": "^25.1.8"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/drovoh4k/alarma-motivacional.git"
+  }
+}
