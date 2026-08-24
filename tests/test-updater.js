@@ -17,7 +17,7 @@ Module._load = function (request, ...rest) {
   return load.call(this, request, ...rest);
 };
 
-const { versionFromTag, isNewer } = require('../src/updater');
+const { versionFromTag, isNewer, swapBundle } = require('../src/updater');
 
 // Las etiquetas van como `drovo-1.0.42`; el prefijo no debe colarse en el número.
 assert.strictEqual(versionFromTag('drovo-1.0.42'), '1.0.42');
@@ -33,4 +33,35 @@ assert.ok(!isNewer('1.0.42', '1.0.42'), 'la misma versión no es más nueva');
 assert.ok(isNewer('1.0.1', '1.0'), 'lo que falta cuenta como cero');
 assert.ok(!isNewer('1.0', '1.0.0'));
 
-console.log('OK: el updater compara bien las versiones.');
+// --- intercambio del bundle -------------------------------------------------
+// Es la parte que puede dejar al usuario sin app, así que probamos las dos salidas.
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+
+const work = fs.mkdtempSync(path.join(os.tmpdir(), 'alarma-swap-'));
+const installed = path.join(work, 'App.app');
+const fresh = path.join(work, 'staging', 'App.app');
+
+function plant(dir, marker) {
+  fs.mkdirSync(path.join(dir, 'Contents'), { recursive: true });
+  fs.writeFileSync(path.join(dir, 'Contents', 'version'), marker);
+}
+const marker = () => fs.readFileSync(path.join(installed, 'Contents', 'version'), 'utf8');
+
+plant(installed, 'vieja');
+plant(fresh, 'nueva');
+swapBundle(fresh, installed);
+assert.strictEqual(marker(), 'nueva', 'la app nueva ocupa el sitio de la vieja');
+assert.ok(!fs.existsSync(`${installed}.old`), 'no se deja el respaldo por ahí');
+assert.ok(!fs.existsSync(fresh), 'el bundle nuevo se ha movido, no copiado');
+
+// Si el segundo rename falla (aquí: el bundle nuevo no existe), la app instalada tiene
+// que seguir en su sitio. Lo contrario deja al usuario sin nada que abrir.
+assert.throws(() => swapBundle(path.join(work, 'no-existe.app'), installed));
+assert.strictEqual(marker(), 'nueva', 'la app se ha restaurado tras el fallo');
+assert.ok(!fs.existsSync(`${installed}.old`), 'el respaldo vuelve a su sitio, no se queda');
+
+fs.rmSync(work, { recursive: true, force: true });
+
+console.log('OK: el updater compara versiones e intercambia el bundle sin perderlo.');

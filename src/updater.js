@@ -202,12 +202,29 @@ function findApp(dir) {
   return null;
 }
 
+/**
+ * Cambia el bundle instalado por el nuevo con dos `rename` en el mismo volumen. Si el
+ * segundo falla, devolvemos el viejo a su sitio: un fallo a medias no puede dejar al
+ * usuario sin app.
+ */
+function swapBundle(fresh, bundle) {
+  const backup = `${bundle}.old`;
+  fs.rmSync(backup, { recursive: true, force: true });
+  fs.renameSync(bundle, backup);
+  try {
+    fs.renameSync(fresh, bundle);
+  } catch (err) {
+    fs.renameSync(backup, bundle);
+    throw err;
+  }
+  fs.rmSync(backup, { recursive: true, force: true });
+}
+
 async function install(zipUrl, version, onProgress) {
   const bundle = bundlePath();
   // Todo en el mismo volumen que la app: `rename` solo intercambia dentro de un
   // volumen, y es lo que hace que el cambio sea instantáneo en vez de una copia.
   const staging = path.join(path.dirname(bundle), `.alarma-update-${process.pid}`);
-  const backup = `${bundle}.old`;
   const archive = path.join(staging, 'update.zip');
 
   fs.rmSync(staging, { recursive: true, force: true });
@@ -226,16 +243,7 @@ async function install(zipUrl, version, onProgress) {
     // acaso para que macOS no bloquee el primer arranque tras actualizar.
     await exec('/usr/bin/xattr', ['-dr', 'com.apple.quarantine', fresh]).catch(() => {});
 
-    fs.rmSync(backup, { recursive: true, force: true });
-    fs.renameSync(bundle, backup);
-    try {
-      fs.renameSync(fresh, bundle);
-    } catch (err) {
-      fs.renameSync(backup, bundle); // dejamos la app anterior en su sitio
-      throw err;
-    }
-    fs.rmSync(backup, { recursive: true, force: true });
-
+    swapBundle(fresh, bundle);
     relaunch(bundle);
   } catch (err) {
     dialog.showMessageBox({
@@ -269,4 +277,4 @@ function relaunch(bundle) {
   app.quit();
 }
 
-module.exports = { checkForUpdates, versionFromTag, isNewer };
+module.exports = { checkForUpdates, versionFromTag, isNewer, swapBundle };
