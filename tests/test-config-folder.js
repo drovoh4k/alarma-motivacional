@@ -43,5 +43,20 @@ assert.ok(
 fs.unlinkSync(path.join(config.videosDir(), 'b.mp4'));
 assert.strictEqual(config.resolveVideo(config.load()).name, 'a.mov', 'respaldo al primero');
 
+// Cada control guarda un parche independiente, también dentro de alarm.
+const file = config.configPath();
+fs.writeFileSync(file, JSON.stringify({ ...cfg, personal: 'conservar' }));
+config.save({ alarm: { enabled: false, days: [3] } });
+config.save({ volume: 0 });
+config.save({ alarm: { time: '09:45' } });
+assert.deepStrictEqual(config.load(), {
+  ...cfg, alarm: { enabled: false, days: [3], time: '09:45' }, volume: 0, personal: 'conservar'
+});
+
+// Una lectura fallida no permite sustituir los ajustes existentes por los predeterminados.
+fs.writeFileSync(file, '{');
+assert.throws(() => config.save({ volume: 80 }), SyntaxError);
+assert.strictEqual(fs.readFileSync(file, 'utf8'), '{');
+
 fs.rmSync(dir, { recursive: true, force: true });
 console.log('OK: la carpeta manda, config.json no indexa vídeos.');

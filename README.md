@@ -74,7 +74,7 @@ ventana de configuración si quieres llegar rápido. **Los vídeos no se indexan
 ningún sitio**: la carpeta se lee tal cual al abrir la app (y cada vez que vuelves a
 la ventana), así que basta con copiar o borrar archivos para cambiar la biblioteca.
 
-Luego elige la hora, los días y pulsa **Guardar**. Cierra la ventana: la app sigue
+Elige la hora y los días. Cada ajuste se guarda al cambiarlo. Al cerrar la ventana, la app sigue
 viva en la barra de menús (icono de despertador). Pulsa **Probar alarma** para verla
 en acción sin esperar.
 

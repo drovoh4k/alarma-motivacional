@@ -5,6 +5,7 @@ const {
   BrowserWindow,
   Tray,
   Menu,
+  dialog,
   ipcMain,
   protocol,
   net,
@@ -374,10 +375,14 @@ function refreshTrayMenu() {
     {
       label: cfg.alarm.enabled ? 'Desactivar alarma' : 'Activar alarma',
       click: () => {
-        const c = config.load();
-        c.alarm.enabled = !c.alarm.enabled;
-        config.save(c);
-        broadcastConfig(c);
+        try {
+          const current = config.load({ forUpdate: true });
+          const saved = config.save({ alarm: { enabled: !current.alarm.enabled } }, current);
+          broadcastConfig(saved);
+        } catch (err) {
+          dialog.showErrorBox('No se pudo guardar la configuración', err.message);
+          return;
+        }
         refreshTrayMenu();
       }
     },
@@ -439,13 +444,20 @@ function registerIpc() {
   ipcMain.handle('config:get', () => config.load());
 
   ipcMain.handle('config:save', (_e, incoming) => {
-    const saved = config.save(incoming);
-    try {
-      app.setLoginItemSettings({ openAtLogin: !!saved.launchAtLogin });
-    } catch (err) {
-      console.error('No se pudo configurar el inicio automático:', err);
+    const previous = config.load({ forUpdate: true });
+    const saved = config.save(incoming, previous);
+    if (previous.launchAtLogin !== saved.launchAtLogin) {
+      try {
+        app.setLoginItemSettings({ openAtLogin: !!saved.launchAtLogin });
+      } catch (err) {
+        config.save({ launchAtLogin: previous.launchAtLogin });
+        throw err;
+      }
     }
-    refreshTrayMenu();
+    if (previous.alarm.time !== saved.alarm.time || previous.alarm.enabled !== saved.alarm.enabled) {
+      refreshTrayMenu();
+    }
+    if (incoming.alarm?.enabled !== undefined) broadcastConfig(saved);
     return saved;
   });
 

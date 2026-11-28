@@ -5,28 +5,49 @@ const ORDER = [1, 2, 3, 4, 5, 6, 0]; // mostramos Lun..Dom
 
 let state = null;
 let videos = []; // se relee de la carpeta, no se guarda en config.json
+let lastSave = Promise.resolve();
 
 const $ = (id) => document.getElementById(id);
 
-function toast(msg) {
-  const t = $('toast');
-  t.textContent = msg;
-  t.classList.add('show');
-  setTimeout(() => t.classList.remove('show'), 1800);
+async function save(changes) {
+  if (changes.alarm) {
+    Object.assign(state.alarm, changes.alarm);
+    $('nextAlarm').textContent = nextAlarmText();
+  } else {
+    Object.assign(state, changes);
+  }
+  const request = window.api.saveConfig(changes);
+  lastSave = request;
+  try {
+    await request;
+    if (lastSave === request) $('saveStatus').textContent = 'Cambios guardados';
+  } catch {
+    $('saveStatus').textContent = 'No se pudo guardar el ajuste.';
+    const latest = lastSave;
+    const saved = await window.api.getConfig().catch(() => null);
+    if (saved && lastSave === latest) {
+      state = saved;
+      renderAll();
+      lastSave = Promise.resolve();
+    }
+  }
 }
 
 function renderDays() {
   const box = $('days');
   box.innerHTML = '';
   for (const d of ORDER) {
-    const el = document.createElement('div');
+    const el = document.createElement('button');
+    el.type = 'button';
     el.className = 'day' + (state.alarm.days.includes(d) ? ' on' : '');
+    el.setAttribute('aria-pressed', String(state.alarm.days.includes(d)));
     el.textContent = DAY_LABELS[d];
     el.addEventListener('click', () => {
-      const i = state.alarm.days.indexOf(d);
-      if (i >= 0) state.alarm.days.splice(i, 1);
-      else state.alarm.days.push(d);
-      renderDays();
+      const active = !state.alarm.days.includes(d);
+      const days = active ? [...state.alarm.days, d] : state.alarm.days.filter((day) => day !== d);
+      el.classList.toggle('on', active);
+      el.setAttribute('aria-pressed', String(active));
+      save({ alarm: { days } });
     });
     box.appendChild(el);
   }
@@ -48,7 +69,7 @@ function renderVideos() {
     radio.className = 'video-radio';
     radio.checked = v.name === state.selectedVideo;
     radio.addEventListener('change', () => {
-      state.selectedVideo = v.name;
+      save({ selectedVideo: v.name });
       renderVideos();
     });
 
@@ -82,8 +103,8 @@ async function refreshVideos() {
 
 async function renderAudioOutputs() {
   const select = $('audioOutput');
-  const selected = state.audioOutputId || 'default';
   const devices = await navigator.mediaDevices.enumerateDevices();
+  const selected = state.audioOutputId || 'default';
   const outputs = devices.filter((device) => device.kind === 'audiooutput');
   select.replaceChildren(new Option('Salida predeterminada', 'default'));
   outputs.forEach((device, index) => {
@@ -117,28 +138,28 @@ function renderAll() {
   renderVideos();
 }
 
-function collect() {
-  state.alarm.time = $('time').value || '07:00';
-  state.alarm.enabled = $('enabled').checked;
-  state.volume = parseInt($('volume').value, 10);
-  state.audioOutputId = $('audioOutput').value || 'default';
-  state.minWatchSeconds = Math.max(0, parseInt($('minWatch').value, 10) || 0);
-  state.launchAtLogin = $('launchAtLogin').checked;
-  return state;
-}
-
 function wire() {
   $('time').addEventListener('input', () => {
-    state.alarm.time = $('time').value;
-    $('nextAlarm').textContent = nextAlarmText();
+    if ($('time').value) save({ alarm: { time: $('time').value } });
   });
-  $('enabled').addEventListener('change', () => {
-    state.alarm.enabled = $('enabled').checked;
-    $('nextAlarm').textContent = nextAlarmText();
+  $('time').addEventListener('blur', () => {
+    $('time').value = state.alarm.time;
   });
+  $('enabled').addEventListener('change', () => save({ alarm: { enabled: $('enabled').checked } }));
   $('volume').addEventListener('input', () => {
     $('volumeVal').textContent = `${$('volume').value}%`;
+    save({ volume: $('volume').valueAsNumber });
   });
+  $('audioOutput').addEventListener('change', () => save({ audioOutputId: $('audioOutput').value }));
+  const minWatch = $('minWatch');
+  minWatch.addEventListener('input', () => {
+    const seconds = minWatch.valueAsNumber;
+    if (Number.isInteger(seconds) && seconds >= Number(minWatch.min) && seconds <= Number(minWatch.max)) {
+      save({ minWatchSeconds: seconds });
+    }
+  });
+  minWatch.addEventListener('blur', () => { minWatch.value = state.minWatchSeconds; });
+  $('launchAtLogin').addEventListener('change', () => save({ launchAtLogin: $('launchAtLogin').checked }));
   navigator.mediaDevices.addEventListener('devicechange', () => renderAudioOutputs().catch(() => {}));
 
   $('openFolder').addEventListener('click', () => window.api.openVideosFolder());
@@ -147,23 +168,21 @@ function wire() {
   // vídeos por fuera, la lista se actualiza sola.
   window.addEventListener('focus', () => refreshVideos().catch(() => {}));
 
-  $('save').addEventListener('click', async () => {
-    state = await window.api.saveConfig(collect());
-    renderAll();
-    toast('Guardado ✓');
-  });
-
   $('test').addEventListener('click', async () => {
-    // Guardamos antes para probar con la configuración actual.
-    state = await window.api.saveConfig(collect());
+    try {
+      await lastSave;
+    } catch {
+      return;
+    }
     await window.api.testAlarm();
   });
 
   $('minimize').addEventListener('click', () => window.api.hideWindow());
 
   window.api.onConfigChanged((cfg) => {
-    state = cfg;
-    renderAll();
+    state.alarm.enabled = cfg.alarm.enabled;
+    $('enabled').checked = cfg.alarm.enabled;
+    $('nextAlarm').textContent = nextAlarmText();
   });
 }
 

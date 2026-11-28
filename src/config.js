@@ -3,6 +3,7 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { randomUUID } = require('crypto');
 
 /**
  * Todo vive en una única carpeta que el usuario puede abrir y tocar a mano:
@@ -80,25 +81,29 @@ function deepMerge(base, override) {
   return out;
 }
 
-function load() {
+function load({ forUpdate = false } = {}) {
   ensureDirs();
   try {
     const raw = fs.readFileSync(configPath(), 'utf8');
     const parsed = JSON.parse(raw);
     return deepMerge(DEFAULTS, parsed);
   } catch (err) {
+    if (forUpdate && err.code !== 'ENOENT') throw err;
     // Primer arranque o fichero corrupto: devolvemos los valores por defecto.
     return deepMerge(DEFAULTS, {});
   }
 }
 
-function save(cfg) {
-  ensureDirs();
-  const merged = deepMerge(DEFAULTS, cfg);
+function save(patch, current = load({ forUpdate: true })) {
+  const merged = deepMerge(current, patch);
+  const file = configPath();
+  const temporary = `${file}.${randomUUID()}.tmp`;
   try {
-    fs.writeFileSync(configPath(), JSON.stringify(merged, null, 2), 'utf8');
+    fs.writeFileSync(temporary, JSON.stringify(merged, null, 2), { flag: 'wx', mode: 0o600 });
+    fs.renameSync(temporary, file);
   } catch (err) {
-    console.error('No se pudo guardar la configuración:', err);
+    fs.rmSync(temporary, { force: true });
+    throw err;
   }
   return merged;
 }
