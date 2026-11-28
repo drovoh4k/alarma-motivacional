@@ -45,12 +45,17 @@ function scheduleIntro(audio, master, start) {
   return 9.1;
 }
 
-// Cada nota multiplica la frecuencia base; un cero deja un silencio.
+// interval separa las dos voces, glide desplaza cada nota y tail fija cómo decae.
+// En la secuencia de notas, un cero deja un silencio.
 const REPEAT_PATTERNS = [
-  { wave: 'square', beat: 0.15, notes: [1, 1, 1, 0, 1.5, 0, 0] },
-  { wave: 'sawtooth', beat: 0.42, notes: [1, 1.67] },
-  { wave: 'square', beat: 0.14, notes: [1, 1.25, 1.5, 2, 0] },
-  { wave: 'sawtooth', beat: 0.24, notes: [2, 1.5, 1.25, 1, 0, 0] }
+  // Zumbador: las frecuencias cercanas producen un batimiento rápido.
+  { wave: 'square', interval: 1.065, glide: 1, tail: 1, beat: 0.11, notes: [1, 1, 0, 1, 1, 1, 1.3] },
+  // Claxon bitonal: dos alturas alternas con un tritono superpuesto.
+  { wave: 'square', interval: Math.SQRT2, glide: 1, tail: 1, beat: 0.32, notes: [1, 1.6, 1, 1.6, 0] },
+  // Timbre metálico: parciales inarmónicos y caída rápida tras cada golpe.
+  { wave: 'square', interval: 2.43, glide: 0.98, tail: 0.65, beat: 0.17, notes: [1, 1.2, 1, 1.55, 0, 1.55] },
+  // Sirena: cada pulso barre casi una octava antes del siguiente.
+  { wave: 'sawtooth', interval: 1.075, glide: 1.9, tail: 0.9, beat: 0.29, notes: [1, 0.75, 1.18, 0, 1] }
 ];
 
 function nextRepeatPattern(previousPattern) {
@@ -59,26 +64,37 @@ function nextRepeatPattern(previousPattern) {
 }
 
 function scheduleVariation(audio, master, start, pattern) {
-  const baseHz = 320 + Math.random() * 340;
+  const baseHz = 580 + Math.random() * 220;
   const beat = pattern.beat * (0.8 + Math.random() * 0.5);
   const steps = Math.ceil((5 + Math.random() * 3) / beat);
-  const oscillator = audio.createOscillator();
   const gain = audio.createGain();
-  oscillator.type = pattern.wave;
   gain.gain.value = 0;
-  oscillator.connect(gain).connect(master);
+  gain.connect(master);
+  const voices = [1, pattern.interval].map((ratio) => {
+    const oscillator = audio.createOscillator();
+    oscillator.type = pattern.wave;
+    oscillator.connect(gain);
+    return { oscillator, ratio };
+  });
+  const level = 0.8 / Math.sqrt(voices.length);
   for (let i = 0; i < steps; i++) {
     const note = pattern.notes[i % pattern.notes.length];
     if (!note) continue;
     const at = start + i * beat;
-    oscillator.frequency.setValueAtTime(baseHz * note, at);
+    for (const { oscillator, ratio } of voices) {
+      const hz = baseHz * note * ratio;
+      oscillator.frequency.setValueAtTime(hz, at);
+      oscillator.frequency.exponentialRampToValueAtTime(hz * pattern.glide, at + beat * 0.85);
+    }
     gain.gain.setValueAtTime(0, at);
-    gain.gain.linearRampToValueAtTime(0.8, at + 0.01);
-    gain.gain.setValueAtTime(0.8, at + beat * 0.7);
-    gain.gain.linearRampToValueAtTime(0, at + beat * 0.8);
+    gain.gain.linearRampToValueAtTime(level, at + 0.005);
+    gain.gain.exponentialRampToValueAtTime(level * pattern.tail, at + beat * 0.82);
+    gain.gain.linearRampToValueAtTime(0, at + beat * 0.9);
   }
-  oscillator.start(start);
-  oscillator.stop(start + steps * beat);
+  for (const { oscillator } of voices) {
+    oscillator.start(start);
+    oscillator.stop(start + steps * beat);
+  }
   return steps * beat;
 }
 
@@ -133,7 +149,7 @@ function scheduleEmergencyRepeat(video, audioOutputId, previousPattern) {
     await playEmergencyBeeps(audioOutputId, pattern).catch(() => {});
     video?.play().catch(() => {});
     scheduleEmergencyRepeat(video, audioOutputId, pattern);
-  }, 6000 + Math.random() * 6000);
+  }, 2000 + Math.random() * 2000);
 }
 
 // Cuenta atrás hasta que se puede pulsar "Quiero salir".
