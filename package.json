@@ -13,7 +13,7 @@
     "app:start": "bash scripts/start.sh",
     "app:stop": "bash scripts/stop.sh",
     "check": "node scripts/check-syntax.js",
-    "test": "node scripts/check-syntax.js && node tests/test-config-folder.js && node tests/test-updater.js && node tests/test-alarm-sounds.js"
+    "test": "node scripts/check-syntax.js && node tests/test-config-folder.js && ELECTRON_RUN_AS_NODE=1 electron tests/test-updater.js && node tests/test-alarm-sounds.js"
   },
   "build": {
     "appId": "com.zulo.alarmamotivacional",

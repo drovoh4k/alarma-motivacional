@@ -3,21 +3,25 @@
 /**
  * Comprueba la comparación de versiones del updater: si se equivoca, la app se
  * queda pillada actualizándose a sí misma en bucle o no se entera de una release.
- * Ejecutar:  node tests/test-updater.js
+ * Ejecutar:  ELECTRON_RUN_AS_NODE=1 npx electron tests/test-updater.js
  */
 
 const assert = require('assert');
 const Module = require('module');
+const fs = require(process.versions.electron ? 'original-fs' : 'fs');
+const updaterFs = Object.create(fs);
 
 // updater.js vive en el proceso principal de Electron; aquí solo probamos las
 // funciones puras, así que basta con un módulo 'electron' de mentira.
 const load = Module._load;
 Module._load = function (request, ...rest) {
   if (request === 'electron') return { app: {}, dialog: {}, net: {}, shell: {} };
+  if (request === 'original-fs') return updaterFs;
   return load.call(this, request, ...rest);
 };
 
 const { versionFromTag, isNewer, swapBundle, isUsableBundle } = require('../src/updater');
+Module._load = load;
 
 // Las etiquetas van como `drovo-1.0.42`; el prefijo no debe colarse en el número.
 assert.strictEqual(versionFromTag('drovo-1.0.42'), '1.0.42');
@@ -66,7 +70,6 @@ assert.ok(!isNewer('1.0', '1.0.0'));
 
 // --- intercambio del bundle -------------------------------------------------
 // Es la parte que puede dejar al usuario sin app, así que probamos las dos salidas.
-const fs = require('fs');
 const os = require('os');
 const path = require('path');
 
@@ -75,12 +78,17 @@ const installed = path.join(work, 'App.app');
 const fresh = path.join(work, 'staging', 'App.app');
 
 function plant(dir, marker) {
-  fs.mkdirSync(path.join(dir, 'Contents'), { recursive: true });
+  const resources = path.join(dir, 'Contents', 'Resources');
+  fs.mkdirSync(resources, { recursive: true });
+  if (process.versions.electron) {
+    fs.copyFileSync(path.join(process.resourcesPath, 'default_app.asar'), path.join(resources, 'app.asar'));
+  }
   fs.writeFileSync(path.join(dir, 'Contents', 'version'), marker);
 }
 const marker = () => fs.readFileSync(path.join(installed, 'Contents', 'version'), 'utf8');
 
 plant(installed, 'vieja');
+plant(`${installed}.old`, 'respaldo de un intento anterior');
 plant(fresh, 'nueva');
 swapBundle(fresh, installed);
 assert.strictEqual(marker(), 'nueva', 'la app nueva ocupa el sitio de la vieja');
@@ -92,6 +100,16 @@ assert.ok(!fs.existsSync(fresh), 'el bundle nuevo se ha movido, no copiado');
 assert.throws(() => swapBundle(path.join(work, 'no-existe.app'), installed));
 assert.strictEqual(marker(), 'nueva', 'la app se ha restaurado tras el fallo');
 assert.ok(!fs.existsSync(`${installed}.old`), 'el respaldo vuelve a su sitio, no se queda');
+
+// Un fallo al limpiar después del intercambio no convierte una instalación válida en un fallo.
+plant(fresh, 'tercera');
+updaterFs.rmSync = (dir, options) => {
+  if (dir === `${installed}.old` && fs.existsSync(dir)) throw new Error('limpieza bloqueada de prueba');
+  return fs.rmSync(dir, options);
+};
+swapBundle(fresh, installed);
+assert.strictEqual(marker(), 'tercera');
+assert.ok(fs.existsSync(`${installed}.old`), 'la copia pendiente sigue disponible');
 
 fs.rmSync(work, { recursive: true, force: true });
 

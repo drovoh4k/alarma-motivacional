@@ -17,7 +17,8 @@
  */
 
 const { app, dialog, net, shell } = require('electron');
-const fs = require('fs');
+// Al mover o borrar bundles, app.asar debe tratarse como un archivo físico.
+const fs = require('original-fs');
 const os = require('os');
 const path = require('path');
 const { execFile } = require('child_process');
@@ -304,7 +305,12 @@ function swapBundle(fresh, bundle) {
     fs.renameSync(backup, bundle);
     throw err;
   }
-  fs.rmSync(backup, { recursive: true, force: true });
+  try {
+    fs.rmSync(backup, { recursive: true, force: true });
+  } catch (err) {
+    // El intercambio ya terminó. sweepLeftovers reintentará la limpieza al comprobar actualizaciones.
+    console.warn('No se pudo borrar el respaldo de la actualización:', err.message);
+  }
 }
 
 async function install(zipUrl, version, onProgress) {
