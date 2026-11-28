@@ -14,7 +14,11 @@ mensajes para que te levantes y luches por tus objetivos. 💪
 - 🖥️ **Pantalla completa** con el vídeo a tamaño gigante, en bucle.
 - 🖥️🖥️ **Multi-monitor**: el vídeo suena en la pantalla principal y **todas las
   demás pantallas se ponen en negro** para que no las uses como vía de escape.
-- 🔊 **Volumen del sistema al máximo** al sonar (se restaura al salir).
+- 🔊 La alarma empieza siempre con la misma sirena de nueve segundos. Después
+  alterna ráfagas, dos tonos y secuencias ascendentes o descendentes al azar.
+  Cada ronda cambia de patrón, tono y velocidad. Entre rondas hay de 6 a 12
+  segundos de vídeo, o de silencio si la carpeta está vacía. Suena al volumen
+  configurado (100 % por defecto) y restaura el volumen anterior al salir.
 - 🧗 **Modo anti-pereza**: trae la app al frente robando el foco, bloquea `Cmd+Q`,
   `Cmd+W`, `Esc` y recupera el foco si intentas cambiar de app (`Cmd+Tab`). Para
   salir hay que **escribir una frase exacta**.

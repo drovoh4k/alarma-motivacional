@@ -23,22 +23,7 @@ function setMessage(text) {
   el.style.animation = '';
 }
 
-async function playEmergencyBeeps(audioOutputId) {
-  const audio = new AudioContext();
-  if (audioOutputId && typeof audio.setSinkId === 'function') {
-    await audio.setSinkId(audioOutputId).catch(() => {});
-  }
-  const master = audio.createGain();
-  const compressor = audio.createDynamicsCompressor();
-  master.gain.value = 2.5;
-  compressor.threshold.value = -18;
-  compressor.knee.value = 0;
-  compressor.ratio.value = 20;
-  compressor.attack.value = 0.003;
-  compressor.release.value = 0.25;
-  master.connect(compressor).connect(audio.destination);
-  const start = audio.currentTime + 0.05;
-
+function scheduleIntro(audio, master, start) {
   for (const harmonic of [1, 2]) {
     const oscillator = audio.createOscillator();
     const gain = audio.createGain();
@@ -57,9 +42,69 @@ async function playEmergencyBeeps(audioOutputId) {
     oscillator.start(start);
     oscillator.stop(start + 9.1);
   }
+  return 9.1;
+}
 
-  await new Promise((resolve) => setTimeout(resolve, 9200));
-  await audio.close();
+// Cada nota multiplica la frecuencia base; un cero deja un silencio.
+const REPEAT_PATTERNS = [
+  { wave: 'square', beat: 0.15, notes: [1, 1, 1, 0, 1.5, 0, 0] },
+  { wave: 'sawtooth', beat: 0.42, notes: [1, 1.67] },
+  { wave: 'square', beat: 0.14, notes: [1, 1.25, 1.5, 2, 0] },
+  { wave: 'sawtooth', beat: 0.24, notes: [2, 1.5, 1.25, 1, 0, 0] }
+];
+
+function nextRepeatPattern(previousPattern) {
+  const choices = REPEAT_PATTERNS.filter((pattern) => pattern !== previousPattern);
+  return choices[Math.floor(Math.random() * choices.length)];
+}
+
+function scheduleVariation(audio, master, start, pattern) {
+  const baseHz = 320 + Math.random() * 340;
+  const beat = pattern.beat * (0.8 + Math.random() * 0.5);
+  const steps = Math.ceil((5 + Math.random() * 3) / beat);
+  const oscillator = audio.createOscillator();
+  const gain = audio.createGain();
+  oscillator.type = pattern.wave;
+  gain.gain.value = 0;
+  oscillator.connect(gain).connect(master);
+  for (let i = 0; i < steps; i++) {
+    const note = pattern.notes[i % pattern.notes.length];
+    if (!note) continue;
+    const at = start + i * beat;
+    oscillator.frequency.setValueAtTime(baseHz * note, at);
+    gain.gain.setValueAtTime(0, at);
+    gain.gain.linearRampToValueAtTime(0.8, at + 0.01);
+    gain.gain.setValueAtTime(0.8, at + beat * 0.7);
+    gain.gain.linearRampToValueAtTime(0, at + beat * 0.8);
+  }
+  oscillator.start(start);
+  oscillator.stop(start + steps * beat);
+  return steps * beat;
+}
+
+async function playEmergencyBeeps(audioOutputId, pattern) {
+  const audio = new AudioContext();
+  try {
+    if (audioOutputId && typeof audio.setSinkId === 'function') {
+      await audio.setSinkId(audioOutputId).catch(() => {});
+    }
+    const master = audio.createGain();
+    const compressor = audio.createDynamicsCompressor();
+    master.gain.value = 2.5;
+    compressor.threshold.value = -18;
+    compressor.knee.value = 0;
+    compressor.ratio.value = 20;
+    compressor.attack.value = 0.003;
+    compressor.release.value = 0.25;
+    master.connect(compressor).connect(audio.destination);
+    const start = audio.currentTime + 0.05;
+    const duration = pattern
+      ? scheduleVariation(audio, master, start, pattern)
+      : scheduleIntro(audio, master, start);
+    await new Promise((resolve) => setTimeout(resolve, (duration + 0.1) * 1000));
+  } finally {
+    await audio.close();
+  }
 }
 
 async function amplifyVideo(video, audioOutputId) {
@@ -81,13 +126,14 @@ async function amplifyVideo(video, audioOutputId) {
   return audio;
 }
 
-function scheduleEmergencyRepeat(video, audioOutputId) {
+function scheduleEmergencyRepeat(video, audioOutputId, previousPattern) {
   setTimeout(async () => {
-    video.pause();
-    await playEmergencyBeeps(audioOutputId).catch(() => {});
-    await video.play().catch(() => {});
-    scheduleEmergencyRepeat(video, audioOutputId);
-  }, 60000);
+    const pattern = nextRepeatPattern(previousPattern);
+    video?.pause();
+    await playEmergencyBeeps(audioOutputId, pattern).catch(() => {});
+    video?.play().catch(() => {});
+    scheduleEmergencyRepeat(video, audioOutputId, pattern);
+  }, 6000 + Math.random() * 6000);
 }
 
 // Cuenta atrás hasta que se puede pulsar "Quiero salir".
@@ -149,20 +195,25 @@ async function init() {
     phrase = data.phrase || '';
     minWatch = Number.isFinite(data.minWatchSeconds) ? data.minWatchSeconds : 10;
     if (data.message) setMessage(data.message);
-    const video = $('video');
-    video.src = data.videoUrl;
-    video.volume = 1.0;
-    video.muted = false;
-    videoAudio = await amplifyVideo(video, data.audioOutputId || 'default').catch(() => null);
-    if (!videoAudio && typeof video.setSinkId === 'function') {
-      await video.setSinkId(data.audioOutputId || 'default').catch(() => {});
+    const output = data.audioOutputId || 'default';
+    const video = data.videoUrl ? $('video') : null;
+    if (video) {
+      video.src = data.videoUrl;
+      video.volume = 1.0;
+      video.muted = false;
+      videoAudio = await amplifyVideo(video, output).catch(() => null);
+      if (!videoAudio && typeof video.setSinkId === 'function') {
+        await video.setSinkId(output).catch(() => {});
+      }
     }
-    const tryPlay = () => video.play().catch(() => {});
-    await playEmergencyBeeps(data.audioOutputId || 'default').catch(() => {});
+    await playEmergencyBeeps(output).catch(() => {});
     startedAt = Date.now();
-    tryPlay();
-    video.addEventListener('canplay', tryPlay, { once: true });
-    scheduleEmergencyRepeat(video, data.audioOutputId || 'default');
+    if (video) {
+      const tryPlay = () => video.play().catch(() => {});
+      tryPlay();
+      video.addEventListener('canplay', tryPlay, { once: true });
+    }
+    scheduleEmergencyRepeat(video, output);
   }
 
   updateClock();

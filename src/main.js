@@ -6,7 +6,6 @@ const {
   Tray,
   Menu,
   ipcMain,
-  dialog,
   protocol,
   net,
   nativeImage,
@@ -51,7 +50,7 @@ let settingsWin = null;
 let alarmWin = null;
 let blackoutWins = []; // ventanas negras que cubren las pantallas secundarias
 let alarmLocked = false; // true mientras la alarma no se puede cerrar
-let currentAlarm = null; // { phrase, message, videoPath, minWatchSeconds }
+let currentAlarm = null;
 let previousVolume = null; // volumen del sistema antes de la alarma
 let lastFireKey = null; // evita que la alarma se dispare dos veces el mismo minuto
 
@@ -212,22 +211,10 @@ async function triggerAlarm() {
   const cfg = config.load();
   const video = config.resolveVideo(cfg);
 
-  if (!video) {
-    // Sin vídeos configurados: abrimos ajustes y avisamos.
-    showSettings();
-    dialog.showMessageBox(settingsWin, {
-      type: 'warning',
-      title: 'No hay vídeos',
-      message: 'La alarma se ha activado pero la carpeta de vídeos está vacía.',
-      detail: `Copia al menos un vídeo motivacional en:\n${config.videosDir()}`
-    });
-    return;
-  }
-
   currentAlarm = {
     phrase: pick(EXIT_PHRASES),
     message: pick(MESSAGES),
-    videoPath: video.path,
+    videoUrl: video ? mediaUrl(video.path) : null,
     audioOutputId: cfg.audioOutputId,
     minWatchSeconds: cfg.minWatchSeconds
   };
@@ -482,16 +469,7 @@ function registerIpc() {
   });
 
   // ---- Ventana de alarma ----
-  ipcMain.handle('alarm:data', () => {
-    if (!currentAlarm) return null;
-    return {
-      videoUrl: mediaUrl(currentAlarm.videoPath),
-      message: currentAlarm.message,
-      phrase: currentAlarm.phrase,
-      audioOutputId: currentAlarm.audioOutputId,
-      minWatchSeconds: currentAlarm.minWatchSeconds
-    };
-  });
+  ipcMain.handle('alarm:data', () => currentAlarm);
 
   ipcMain.handle('alarm:newMessage', () => pick(MESSAGES));
 

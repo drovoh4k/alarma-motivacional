@@ -94,14 +94,14 @@ async function renderAudioOutputs() {
 
 function nextAlarmText() {
   if (!state.alarm.enabled) return 'La alarma está desactivada.';
-  if (!videos.length) return '⚠️ Copia un vídeo en la carpeta para que la alarma funcione.';
   const days =
     state.alarm.days.length === 7
       ? 'todos los días'
       : ORDER.filter((d) => state.alarm.days.includes(d))
           .map((d) => DAY_LABELS[d])
           .join(', ') || 'ningún día';
-  return `Sonará a las ${state.alarm.time} · ${days}`;
+  const mode = videos.length ? '' : ' · solo sonido';
+  return `Sonará a las ${state.alarm.time} · ${days}${mode}`;
 }
 
 function renderAll() {
